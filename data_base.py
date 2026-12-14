@@ -6,5 +6,5 @@ def get_db_connection():
         port=3306,
         user="root",
         password="",      # Alterar se o teu MariaDB tiver password definida
-        database="bd2627"
+        database="projeto_bd_2"
     )

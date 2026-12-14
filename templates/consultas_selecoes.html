@@ -1,0 +1,65 @@
+{# Herda o menu superior, o Bootstrap e o estilo global das tabelas do base.html #}
+{% extends "base.html" %}
+
+{% block content %}
+<div class="bg-white p-4 rounded shadow-sm">
+
+    {# Botões para alternar entre Seleções (ativo) e Jogos (inativo) #}
+    <div class="btn-group mb-4" role="group">
+        <a href="/consultas_selecoes" class="btn btn-primary">Seleções</a>
+        <a href="/consultas_jogos" class="btn btn-outline-primary">Jogos</a>
+    </div>
+
+    <h2 class="h4 mb-4">Classificação e Seleções Participantes</h2>
+
+    {# Formulário de filtros alinhado com Bootstrap #}
+    <form method="get" action="/consultas_selecoes" class="d-flex gap-2 mb-3">
+        
+        {# Dropdown de grupos #}
+        <select name="filtro_exato" class="form-select w-auto">
+            <option value="">Todos os grupos</option>
+            {% for g in lista_grupos %}
+                <option value="{{ g.GRUPO }}" {% if valor_filtro_1 == g.GRUPO %}selected{% endif %}>
+                    Grupo {{ g.GRUPO }}
+                </option>
+            {% endfor %}
+        </select>
+
+        {# Caixa de pesquisa por nome #}
+        <input type="text" name="filtro_parcial" class="form-control w-25" value="{{ valor_filtro_2 }}" placeholder="Nome da Seleção">
+
+        <button type="submit" class="btn btn-primary">Filtrar</button>
+        <a href="/consultas_selecoes" class="btn btn-secondary">Limpar</a>
+    </form>
+
+    {# Tabela (herda automaticamente as linhas e cores do base.html) #}
+    <table>
+        <thead>
+            <tr>
+                <th>Nome</th>
+                <th>Grupo</th>
+                <th>Vitórias</th>
+                <th>Empates</th>
+                <th>Derrotas</th>
+                <th>Pontos</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in lista_dados %}
+                <tr>
+                    <td>{{ item.NOME }}</td>
+                    <td>{{ item.GRUPO }}</td>
+                    <td>{{ item.VITORIAS }}</td>
+                    <td>{{ item.EMPATES }}</td>
+                    <td>{{ item.DERROTAS }}</td>
+                    <td>{{ item.PONTOS }}</td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="6" class="text-center">Nenhum registo encontrado.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

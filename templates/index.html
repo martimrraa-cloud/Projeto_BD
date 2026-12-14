@@ -1,8 +1,48 @@
+{# Herda o menu superior e o Bootstrap 5 do ficheiro base.html #}
 {% extends "base.html" %}
 
 {% block content %}
-<div class="p-4 bg-white rounded shadow-sm">
-    <h1 class="h3 mb-2">Sistema de Informação FIFAIS</h1>
-    <p class="text-muted mb-0">Base do protótipo web a funcionar. Escolhe um portal no menu superior para começar.</p>
+{# Cartão principal de boas-vindas #}
+<div class="bg-white p-5 rounded shadow-sm mb-4 text-center">
+    <h1 class="display-6 fw-bold text-primary mb-3">FIFAIS — Mundial de Futebol 2026</h1>
+    <p class="lead text-muted mb-0">
+        Portal oficial de gestão e consulta do torneio. Seleciona uma das áreas abaixo para continuar.
+    </p>
+</div>
+
+{# Grelha com 3 cartões de acesso rápido correspondentes aos links do menu #}
+<div class="row g-4">
+    {# Cartão 1: Administrador #}
+    <div class="col-md-4">
+        <div class="bg-white p-4 rounded shadow-sm h-100 d-flex flex-column">
+            <h2 class="h5 fw-bold mb-2">Administrador</h2>
+            <p class="text-muted flex-grow-1">
+                Gestão de torneios, seleções, estádios, jogos e comitivas participantes.
+            </p>
+            <a href="/admin" class="btn btn-primary w-100">Aceder</a>
+        </div>
+    </div>
+
+    {# Cartão 2: Consultas (aponta para a vista inicial de Seleções) #}
+    <div class="col-md-4">
+        <div class="bg-white p-4 rounded shadow-sm h-100 d-flex flex-column">
+            <h2 class="h5 fw-bold mb-2">Consultas</h2>
+            <p class="text-muted flex-grow-1">
+                Classificação dos grupos, calendário, resultados e detalhes completos de cada jogo.
+            </p>
+            <a href="/consultas_selecoes" class="btn btn-primary w-100">Consultar</a>
+        </div>
+    </div>
+
+    {# Cartão 3: Equipa Técnica #}
+    <div class="col-md-4">
+        <div class="bg-white p-4 rounded shadow-sm h-100 d-flex flex-column">
+            <h2 class="h5 fw-bold mb-2">Equipa Técnica</h2>
+            <p class="text-muted flex-grow-1">
+                Gestão de convocatórias, estado dos jogadores e estatísticas da seleção.
+            </p>
+            <a href="/equipa-tecnica" class="btn btn-primary w-100">Gerir Equipa</a>
+        </div>
+    </div>
 </div>
 {% endblock %}
