@@ -1,5 +1,5 @@
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Request, Form
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 # Importa a função de ligação à base de dados 'projeto_bd_2'
 from data_base import get_db_connection
@@ -143,3 +143,327 @@ def funcao_jogos(request: Request, fase: str = "", selecao_id: str = "", data_jo
             "valor_data": data_jogo
         }
     )
+# Redireciona /admin para a primeira página do portal
+@app.get("/admin")
+def admin_inicio():
+    return RedirectResponse(url="/admin/estadios", status_code=303)
+
+
+# --- GESTÃO DE ESTÁDIOS ---
+
+@app.get("/admin/estadios", response_class=HTMLResponse)
+def admin_estadios(request: Request, sucesso: str = "", erro: str = ""):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT e.ESTADIO_ID, e.DENOMINACAO, e.LOCALIDADE, e.LOTACAO, p.NOME_PAIS
+        FROM estadio e
+        INNER JOIN pais p ON e.FK_PAIS_ID = p.PAIS_ID
+        ORDER BY e.ESTADIO_ID DESC
+    """)
+    estadios = cursor.fetchall()
+
+    cursor.execute("SELECT PAIS_ID, NOME_PAIS FROM pais ORDER BY NOME_PAIS ASC")
+    paises = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="admin_estadios.html",
+        context={
+            "lista_estadios": estadios,
+            "lista_paises": paises,
+            "sucesso": sucesso,
+            "erro": erro
+        }
+    )
+
+
+@app.post("/admin/estadios")
+def criar_estadio(
+    denominacao: str = Form(...),
+    localidade: str = Form(...),
+    lotacao: int = Form(...),
+    pais_id: int = Form(...)
+):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute(
+            "INSERT INTO estadio (DENOMINACAO, LOCALIDADE, LOTACAO, FK_PAIS_ID) VALUES (%s, %s, %s, %s)",
+            (denominacao.strip(), localidade.strip(), str(lotacao), pais_id)
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        return RedirectResponse(url="/admin/estadios?erro=1", status_code=303)
+    finally:
+        cursor.close()
+        conn.close()
+
+    return RedirectResponse(url="/admin/estadios?sucesso=1", status_code=303)
+
+
+# --- GESTÃO DE JOGOS ---
+
+@app.get("/admin/jogos", response_class=HTMLResponse)
+def admin_jogos(request: Request, sucesso: str = "", erro: str = ""):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("""
+        SELECT
+            j.NUM_JOGO, j.DATA, j.HORA, j.FASE, j.RESULTADO,
+            e.DENOMINACAO AS ESTADIO, e.LOCALIDADE,
+            GROUP_CONCAT(s.NOME ORDER BY s.SELECAO_ID SEPARATOR ' vs ') AS SELECOES
+        FROM jogo j
+        INNER JOIN estadio e ON j.FK_ESTADIO_ID = e.ESTADIO_ID
+        LEFT JOIN jogo_selecao_disputa d ON j.NUM_JOGO = d.FK_JOGO_NUM_JOGO
+        LEFT JOIN selecao s ON d.FK_SELECAO_ID = s.SELECAO_ID
+        GROUP BY j.NUM_JOGO, j.DATA, j.HORA, j.FASE, j.RESULTADO, e.DENOMINACAO, e.LOCALIDADE
+        ORDER BY j.NUM_JOGO DESC
+    """)
+    jogos = cursor.fetchall()
+
+    cursor.execute("SELECT ESTADIO_ID, DENOMINACAO, LOCALIDADE FROM estadio ORDER BY DENOMINACAO ASC")
+    estadios = cursor.fetchall()
+
+    cursor.execute("SELECT SELECAO_ID, NOME FROM selecao ORDER BY NOME ASC")
+    selecoes = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="admin_jogos.html",
+        context={
+            "lista_jogos": jogos,
+            "lista_estadios": estadios,
+            "lista_selecoes": selecoes,
+            "sucesso": sucesso,
+            "erro": erro
+        }
+    )
+
+
+@app.post("/admin/jogos")
+def criar_jogo(
+    data: str = Form(...),
+    hora: str = Form(...),
+    fase: str = Form(...),
+    estadio_id: int = Form(...),
+    selecao_1_id: int = Form(...),
+    selecao_2_id: int = Form(...)
+):
+    if selecao_1_id == selecao_2_id:
+        return RedirectResponse(url="/admin/jogos?erro=iguais", status_code=303)
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        # Calcula o próximo NUM_JOGO porque a tabela jogo não tem AUTO_INCREMENT
+        cursor.execute("SELECT MAX(NUM_JOGO) AS ultimo FROM jogo")
+        ultimo = cursor.fetchone()["ultimo"]
+        novo_num = (ultimo or 0) + 1
+
+        cursor.execute(
+            "INSERT INTO jogo (NUM_JOGO, DATA, HORA, FASE, RESULTADO, VENCEDORA, FK_ESTADIO_ID) VALUES (%s, %s, %s, %s, NULL, NULL, %s)",
+            (novo_num, data, hora, fase, estadio_id)
+        )
+        cursor.execute(
+            "INSERT INTO jogo_selecao_disputa (FK_JOGO_NUM_JOGO, FK_SELECAO_ID) VALUES (%s, %s)",
+            (novo_num, selecao_1_id)
+        )
+        cursor.execute(
+            "INSERT INTO jogo_selecao_disputa (FK_JOGO_NUM_JOGO, FK_SELECAO_ID) VALUES (%s, %s)",
+            (novo_num, selecao_2_id)
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        return RedirectResponse(url="/admin/jogos?erro=geral", status_code=303)
+    finally:
+        cursor.close()
+        conn.close()
+
+    return RedirectResponse(url="/admin/jogos?sucesso=criado", status_code=303)
+
+
+@app.post("/admin/jogos/apagar")
+def apagar_jogo(num_jogo: int = Form(...)):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        # Só permite apagar se o jogo ainda não tiver resultado
+        cursor.execute("SELECT RESULTADO FROM jogo WHERE NUM_JOGO = %s", (num_jogo,))
+        jogo = cursor.fetchone()
+
+        if not jogo or jogo["RESULTADO"] is not None:
+            return RedirectResponse(url="/admin/jogos?erro=realizado", status_code=303)
+
+        # Remove primeiro os registos associados ao jogo antes de apagar da tabela jogo
+        cursor.execute("DELETE FROM jogo_jogador_convocado WHERE FK_JOGO_NUM_JOGO = %s", (num_jogo,))
+        cursor.execute("DELETE FROM jogo_arbitro_participa WHERE FK_JOGO_NUM_JOGO = %s", (num_jogo,))
+        cursor.execute("DELETE FROM jogo_selecao_disputa WHERE FK_JOGO_NUM_JOGO = %s", (num_jogo,))
+        cursor.execute("DELETE FROM jogo WHERE NUM_JOGO = %s", (num_jogo,))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        return RedirectResponse(url="/admin/jogos?erro=geral", status_code=303)
+    finally:
+        cursor.close()
+        conn.close()
+
+    return RedirectResponse(url="/admin/jogos?sucesso=apagado", status_code=303)
+
+
+# --- REGISTO DE RESULTADOS ---
+
+@app.get("/admin/resultados", response_class=HTMLResponse)
+def admin_resultados(request: Request, sucesso: str = "", erro: str = ""):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    # Jogos ainda por realizar
+    cursor.execute("""
+        SELECT j.NUM_JOGO, j.DATA, j.HORA, j.FASE, e.DENOMINACAO AS ESTADIO
+        FROM jogo j
+        INNER JOIN estadio e ON j.FK_ESTADIO_ID = e.ESTADIO_ID
+        WHERE j.RESULTADO IS NULL
+        ORDER BY j.DATA ASC, j.HORA ASC
+    """)
+    jogos_pendentes = cursor.fetchall()
+
+    # Associa a cada jogo pendente as duas seleções que o disputam
+    for jogo in jogos_pendentes:
+        cursor.execute("""
+            SELECT s.SELECAO_ID, s.NOME
+            FROM jogo_selecao_disputa d
+            INNER JOIN selecao s ON d.FK_SELECAO_ID = s.SELECAO_ID
+            WHERE d.FK_JOGO_NUM_JOGO = %s
+            ORDER BY s.SELECAO_ID ASC
+        """, (jogo["NUM_JOGO"],))
+        jogo["selecoes"] = cursor.fetchall()
+
+    # Jogos já com resultado registado
+    cursor.execute("""
+        SELECT
+            j.NUM_JOGO, j.DATA, j.FASE, j.RESULTADO, j.VENCEDORA,
+            GROUP_CONCAT(s.NOME ORDER BY s.SELECAO_ID SEPARATOR ' vs ') AS SELECOES
+        FROM jogo j
+        LEFT JOIN jogo_selecao_disputa d ON j.NUM_JOGO = d.FK_JOGO_NUM_JOGO
+        LEFT JOIN selecao s ON d.FK_SELECAO_ID = s.SELECAO_ID
+        WHERE j.RESULTADO IS NOT NULL
+        GROUP BY j.NUM_JOGO, j.DATA, j.FASE, j.RESULTADO, j.VENCEDORA
+        ORDER BY j.NUM_JOGO DESC
+    """)
+    jogos_realizados = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="admin_resultados.html",
+        context={
+            "jogos_pendentes": jogos_pendentes,
+            "jogos_realizados": jogos_realizados,
+            "sucesso": sucesso,
+            "erro": erro
+        }
+    )
+
+
+@app.post("/admin/resultados")
+def registar_resultado(
+    num_jogo: int = Form(...),
+    golos_1: int = Form(...),
+    golos_2: int = Form(...),
+    vencedora: str = Form("")
+):
+    if golos_1 < 0 or golos_2 < 0:
+        return RedirectResponse(url="/admin/resultados?erro=geral", status_code=303)
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        # Confirma se o jogo existe e ainda não tem resultado
+        cursor.execute("SELECT RESULTADO FROM jogo WHERE NUM_JOGO = %s", (num_jogo,))
+        jogo = cursor.fetchone()
+        if not jogo or jogo["RESULTADO"] is not None:
+            return RedirectResponse(url="/admin/resultados?erro=geral", status_code=303)
+
+        # Vai buscar as duas seleções que disputaram o jogo
+        cursor.execute("""
+            SELECT s.SELECAO_ID, s.NOME
+            FROM jogo_selecao_disputa d
+            INNER JOIN selecao s ON d.FK_SELECAO_ID = s.SELECAO_ID
+            WHERE d.FK_JOGO_NUM_JOGO = %s
+            ORDER BY s.SELECAO_ID ASC
+        """, (num_jogo,))
+        selecoes = cursor.fetchall()
+
+        if len(selecoes) != 2:
+            return RedirectResponse(url="/admin/resultados?erro=geral", status_code=303)
+
+        sel1, sel2 = selecoes[0], selecoes[1]
+        resultado = f"{golos_1}-{golos_2}"
+
+        # Valida coerência entre os golos e a seleção vencedora indicada
+        if golos_1 == golos_2:
+            if vencedora != "":
+                return RedirectResponse(url="/admin/resultados?erro=empate", status_code=303)
+            vencedora_db = None
+        elif golos_1 > golos_2:
+            if vencedora != sel1["NOME"]:
+                return RedirectResponse(url="/admin/resultados?erro=vencedora", status_code=303)
+            vencedora_db = sel1["NOME"]
+        else:
+            if vencedora != sel2["NOME"]:
+                return RedirectResponse(url="/admin/resultados?erro=vencedora", status_code=303)
+            vencedora_db = sel2["NOME"]
+
+        # Atualiza o resultado e a vencedora na tabela jogo
+        cursor.execute(
+            "UPDATE jogo SET RESULTADO = %s, VENCEDORA = %s WHERE NUM_JOGO = %s",
+            (resultado, vencedora_db, num_jogo)
+        )
+
+        # Atualiza automaticamente a classificação das duas seleções
+        if vencedora_db is None:
+            cursor.execute(
+                "UPDATE selecao SET EMPATES = EMPATES + 1, PONTOS = PONTOS + 1 WHERE SELECAO_ID IN (%s, %s)",
+                (sel1["SELECAO_ID"], sel2["SELECAO_ID"])
+            )
+        else:
+            if vencedora_db == sel1["NOME"]:
+                id_vencedora, id_derrotada = sel1["SELECAO_ID"], sel2["SELECAO_ID"]
+            else:
+                id_vencedora, id_derrotada = sel2["SELECAO_ID"], sel1["SELECAO_ID"]
+
+            cursor.execute(
+                "UPDATE selecao SET VITORIAS = VITORIAS + 1, PONTOS = PONTOS + 3 WHERE SELECAO_ID = %s",
+                (id_vencedora,)
+            )
+            cursor.execute(
+                "UPDATE selecao SET DERROTAS = DERROTAS + 1 WHERE SELECAO_ID = %s",
+                (id_derrotada,)
+            )
+
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        return RedirectResponse(url="/admin/resultados?erro=geral", status_code=303)
+    finally:
+        cursor.close()
+        conn.close()
+
+    return RedirectResponse(url="/admin/resultados?sucesso=1", status_code=303)

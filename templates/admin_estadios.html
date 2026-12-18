@@ -1,0 +1,90 @@
+{# Herda o menu superior, o Bootstrap e o estilo global das tabelas do base.html #}
+{% extends "base.html" %}
+
+{% block content %}
+<div class="bg-white p-4 rounded shadow-sm">
+
+    {# Menu interno do Portal do Administrador (mesmo padrão das Consultas) #}
+    <div class="btn-group mb-4" role="group">
+        <a href="/admin/estadios" class="btn btn-primary">Estádios</a>
+        <a href="/admin/jogos" class="btn btn-outline-primary">Jogos</a>
+        <a href="/admin/resultados" class="btn btn-outline-primary">Registar Resultados</a>
+    </div>
+
+    <h2 class="h4 mb-3">Gestão de Estádios</h2>
+
+    {# Mensagens de feedback após submeter o formulário #}
+    {% if sucesso == "1" %}
+        <div class="alert alert-success" role="alert">
+            Estádio registado com sucesso!
+        </div>
+    {% endif %}
+
+    {% if erro %}
+        <div class="alert alert-danger" role="alert">
+            {{ erro }}
+        </div>
+    {% endif %}
+
+    {# Formulário de inserção de novo estádio #}
+    <form method="post" action="/admin/estadios" class="row g-3 mb-4 p-3 bg-light rounded border">
+        <div class="col-md-4">
+            <label for="denominacao" class="form-label fw-semibold">Denominação</label>
+            <input type="text" id="denominacao" name="denominacao" class="form-control" placeholder="Ex.: Estádio Nacional" required>
+        </div>
+
+        <div class="col-md-3">
+            <label for="localidade" class="form-label fw-semibold">Localidade</label>
+            <input type="text" id="localidade" name="localidade" class="form-control" placeholder="Ex.: Oeiras" required>
+        </div>
+
+        <div class="col-md-2">
+            <label for="lotacao" class="form-label fw-semibold">Lotação</label>
+            <input type="number" id="lotacao" name="lotacao" class="form-control" min="1" placeholder="Ex.: 37593" required>
+        </div>
+
+        <div class="col-md-3">
+            <label for="pais_id" class="form-label fw-semibold">País</label>
+            <select id="pais_id" name="pais_id" class="form-select" required>
+                <option value="">Selecionar país...</option>
+                {% for p in lista_paises %}
+                    <option value="{{ p.PAIS_ID }}">{{ p.NOME_PAIS }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-12">
+            <button type="submit" class="btn btn-primary">Registar Estádio</button>
+        </div>
+    </form>
+
+    {# Tabela de estádios já registados na BD #}
+    <h3 class="h5 mt-4">Estádios Registados</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Denominação</th>
+                <th>Localidade</th>
+                <th>Lotação</th>
+                <th>País</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for est in lista_estadios %}
+                <tr>
+                    <td>{{ est.ESTADIO_ID }}</td>
+                    <td class="fw-semibold">{{ est.DENOMINACAO }}</td>
+                    <td>{{ est.LOCALIDADE }}</td>
+                    <td>{{ est.LOTACAO }}</td>
+                    <td>{{ est.NOME_PAIS }}</td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="5" class="text-center">Nenhum estádio registado.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

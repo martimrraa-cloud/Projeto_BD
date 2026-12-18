@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="bg-white p-4 rounded shadow-sm">
+
+    <div class="btn-group mb-4" role="group">
+        <a href="/admin/estadios" class="btn btn-outline-primary">Estádios</a>
+        <a href="/admin/jogos" class="btn btn-outline-primary">Jogos</a>
+        <a href="/admin/resultados" class="btn btn-primary">Resultados</a>
+    </div>
+
+    <h2 class="h4 mb-3">Registo de Resultados</h2>
+
+    {% if sucesso %}
+        <div class="alert alert-success">Resultado registado e classificação atualizada.</div>
+    {% elif erro == "empate" %}
+        <div class="alert alert-danger">Num empate não pode ser indicada seleção vencedora.</div>
+    {% elif erro == "vencedora" %}
+        <div class="alert alert-danger">A seleção vencedora tem de corresponder ao resultado.</div>
+    {% elif erro %}
+        <div class="alert alert-danger">Erro ao registar o resultado.</div>
+    {% endif %}
+
+    <h3 class="h5 mt-3">Jogos por Realizar</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Nº</th>
+                <th>Data</th>
+                <th>Fase</th>
+                <th>Seleções</th>
+                <th>Registar Resultado e Vencedora</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for jogo in jogos_pendentes %}
+                {% if jogo.selecoes|length == 2 %}
+                    <tr>
+                        <td>{{ jogo.NUM_JOGO }}</td>
+                        <td>{{ jogo.DATA }} {{ jogo.HORA }}</td>
+                        <td>{{ jogo.FASE }}</td>
+                        <td class="fw-bold">{{ jogo.selecoes[0].NOME }} vs {{ jogo.selecoes[1].NOME }}</td>
+                        <td>
+                            <form method="post" action="/admin/resultados" class="d-flex flex-wrap gap-2 align-items-center">
+                                <input type="hidden" name="num_jogo" value="{{ jogo.NUM_JOGO }}">
+                                <input type="number" name="golos_1" class="form-control form-control-sm" style="width: 65px;" min="0" placeholder="G1" required>
+                                <span>-</span>
+                                <input type="number" name="golos_2" class="form-control form-control-sm" style="width: 65px;" min="0" placeholder="G2" required>
+                                <select name="vencedora" class="form-select form-select-sm w-auto">
+                                    <option value="">Empate (sem vencedora)</option>
+                                    <option value="{{ jogo.selecoes[0].NOME }}">{{ jogo.selecoes[0].NOME }}</option>
+                                    <option value="{{ jogo.selecoes[1].NOME }}">{{ jogo.selecoes[1].NOME }}</option>
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-success">Guardar</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endif %}
+            {% else %}
+                <tr>
+                    <td colspan="5" class="text-center">Não existem jogos por realizar.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h3 class="h5 mt-4">Jogos com Resultado Registado</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Nº</th>
+                <th>Data</th>
+                <th>Fase</th>
+                <th>Seleções</th>
+                <th>Resultado</th>
+                <th>Vencedora</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for jogo in jogos_realizados %}
+                <tr>
+                    <td>{{ jogo.NUM_JOGO }}</td>
+                    <td>{{ jogo.DATA }}</td>
+                    <td>{{ jogo.FASE }}</td>
+                    <td class="fw-bold">{{ jogo.SELECOES }}</td>
+                    <td>{{ jogo.RESULTADO }}</td>
+                    <td>{{ jogo.VENCEDORA or 'Empate' }}</td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="6" class="text-center">Nenhum jogo realizado.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
