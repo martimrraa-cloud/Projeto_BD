@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="bg-white p-4 rounded shadow-sm mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="h4 mb-0">Ficha Completa do Jogo #{{ jogo.NUM_JOGO }}</h2>
+        <a href="/consultas_jogos" class="btn btn-secondary">Voltar aos Jogos</a>
+    </div>
+
+    {# Cabeçalho de destaque com o confronto e resultado #}
+    <div class="p-4 mb-4 bg-light rounded border text-center">
+        <span class="badge bg-primary mb-2">{{ jogo.FASE }}</span>
+        <h3 class="h3 fw-bold mb-2">{{ jogo.SELECOES or 'Seleções por definir' }}</h3>
+        <p class="fs-4 fw-bold text-primary mb-1">
+            {{ jogo.RESULTADO or 'Jogo por realizar' }}
+        </p>
+        {% if jogo.VENCEDORA %}
+            <small class="text-muted">Vencedora: <strong>{{ jogo.VENCEDORA }}</strong></small>
+        {% endif %}
+    </div>
+
+    {# Dados do jogo e estádio #}
+    <h4 class="h5 mb-2">Informação do Encontro e Estádio</h4>
+    <table class="mb-4">
+        <thead>
+            <tr>
+                <th>Data</th>
+                <th>Hora</th>
+                <th>Estádio</th>
+                <th>Localidade</th>
+                <th>País</th>
+                <th>Lotação</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>{{ jogo.DATA }}</td>
+                <td>{{ jogo.HORA }}</td>
+                <td>{{ jogo.ESTADIO }}</td>
+                <td>{{ jogo.LOCALIDADE }}</td>
+                <td>{{ jogo.PAIS }}</td>
+                <td>{{ jogo.LOTACAO }} espetadores</td>
+            </tr>
+        </tbody>
+    </table>
+
+    {# Equipa de arbitragem #}
+    <h4 class="h5 mb-2">Equipa de Arbitragem</h4>
+    <table class="mb-4">
+        <thead>
+            <tr>
+                <th>Nome</th>
+                <th>Função</th>
+                <th>Nacionalidade</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for arb in arbitros %}
+                <tr>
+                    <td>{{ arb.NOME }}</td>
+                    <td>{{ arb.TIPO }}</td>
+                    <td>{{ arb.NACIONALIDADE }}</td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="3" class="text-center">Sem árbitros atribuídos.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {# Jogadores convocados #}
+    <h4 class="h5 mb-2">Jogadores Convocados</h4>
+    <table>
+        <thead>
+            <tr>
+                <th>Seleção</th>
+                <th>Nº</th>
+                <th>Jogador</th>
+                <th>Posição</th>
+                <th>Clube</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for jog in convocados %}
+                <tr>
+                    <td class="fw-bold">{{ jog.SELECAO }}</td>
+                    <td>{{ jog.NUM_CAMISOLA }}</td>
+                    <td>{{ jog.JOGADOR }}</td>
+                    <td>{{ jog.POSICAO }}</td>
+                    <td>{{ jog.CLUBE }}</td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="6" class="text-center">Sem convocatória registada para este jogo.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

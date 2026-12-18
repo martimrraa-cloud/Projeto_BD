@@ -467,3 +467,87 @@ def registar_resultado(
         conn.close()
 
     return RedirectResponse(url="/admin/resultados?sucesso=1", status_code=303)
+
+@app.get("/jogos/{num_jogo}", response_class=HTMLResponse)
+def detalhe_jogo(request: Request, num_jogo: int):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    sql = """
+        SELECT
+            j.NUM_JOGO,
+            j.DATA,
+            j.HORA,
+            j.FASE,
+            j.RESULTADO,
+            j.VENCEDORA,
+            e.DENOMINACAO AS ESTADIO,
+            e.LOCALIDADE,
+            e.LOTACAO,
+            p.NOME_PAIS AS PAIS,
+            GROUP_CONCAT(s.NOME SEPARATOR ' vs ') AS SELECOES
+        FROM jogo j
+        INNER JOIN estadio e ON j.FK_ESTADIO_ID = e.ESTADIO_ID
+        INNER JOIN pais p ON e.FK_PAIS_ID = p.PAIS_ID
+        LEFT JOIN jogo_selecao_disputa d ON j.NUM_JOGO = d.FK_JOGO_NUM_JOGO
+        LEFT JOIN selecao s ON d.FK_SELECAO_ID = s.SELECAO_ID
+        WHERE j.NUM_JOGO = %s
+        GROUP BY j.NUM_JOGO, j.DATA, j.HORA, j.FASE, j.RESULTADO, j.VENCEDORA,
+                 e.DENOMINACAO, e.LOCALIDADE, e.LOTACAO, p.NOME_PAIS
+    """
+    cursor.execute(sql, (num_jogo,))
+    jogo = cursor.fetchone()
+
+    if not jogo:
+        cursor.close()
+        conn.close()
+        return templates.TemplateResponse(
+            request=request,
+            name="erro.html",
+            context={"mensagem": "Jogo não encontrado."},
+            status_code=404
+        )
+
+    sql_arbitros = """
+        SELECT
+            el.NOME,
+            a.TIPO,
+            el.NACIONALIDADE
+        FROM jogo_arbitro_participa jap
+        INNER JOIN arbitro a ON jap.FK_ARBITRO_NUM_SERIE = a.NUM_SERIE
+        INNER JOIN elemento el ON a.NUM_SERIE = el.NUM_SERIE
+        WHERE jap.FK_JOGO_NUM_JOGO = %s
+        ORDER BY a.TIPO DESC, el.NOME ASC
+    """
+    cursor.execute(sql_arbitros, (num_jogo,))
+    arbitros = cursor.fetchall()
+
+    sql_convocados = """
+        SELECT
+            s.NOME AS SELECAO,
+            jg.NUM_CAMISOLA,
+            el.NOME AS JOGADOR,
+            jg.POSICAO,
+            jg.CLUBE
+        FROM jogo_jogador_convocado jjc
+        INNER JOIN jogador jg ON jjc.FK_JOGADOR_NUM_SERIE = jg.NUM_SERIE
+        INNER JOIN elemento el ON jg.NUM_SERIE = el.NUM_SERIE
+        INNER JOIN selecao s ON jg.FK_SELECAO_ID = s.SELECAO_ID
+        WHERE jjc.FK_JOGO_NUM_JOGO = %s AND jg.ESTADO = 'Convocado'
+        ORDER BY s.NOME ASC, jg.NUM_CAMISOLA ASC
+    """
+    cursor.execute(sql_convocados, (num_jogo,))
+    convocados = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="jogo_detalhe.html",
+        context={
+            "jogo": jogo,
+            "arbitros": arbitros,
+            "convocados": convocados
+        }
+    )
