@@ -3,6 +3,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 # Importa a função de ligação à base de dados 'projeto_bd_2'
 from data_base import get_db_connection
+from urllib.parse import quote
+import mysql.connector
 
 app = FastAPI(title="FIFAIS - Mundial de Futebol 2026")
 templates = Jinja2Templates(directory="templates")
@@ -551,3 +553,238 @@ def detalhe_jogo(request: Request, num_jogo: int):
             "convocados": convocados
         }
     )
+@app.get("/tecnico")
+def tecnico_inicio():
+    # Redireciona /tecnico para a página principal das convocatórias
+    return RedirectResponse(url="/tecnico/convocatorias", status_code=303)
+
+
+@app.get("/tecnico/convocatorias", response_class=HTMLResponse)
+def tecnico_convocatorias(
+    request: Request,
+    # Parâmetros opcionais vindos do URL ("" por omissão evita erro 422 ao abrir sem filtros)
+    num_jogo: str = "",
+    selecao_id: str = "",
+    sucesso: str = "",
+    erro: str = ""
+):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        # Lista todos os jogos para o dropdown (LEFT JOIN mantém jogos mesmo sem seleções associadas)
+        cursor.execute("""
+            SELECT
+                j.NUM_JOGO,
+                j.DATA,
+                j.FASE,
+                j.RESULTADO,
+                GROUP_CONCAT(s.NOME ORDER BY s.SELECAO_ID SEPARATOR ' vs ') AS SELECOES
+            FROM jogo j
+            LEFT JOIN jogo_selecao_disputa d ON j.NUM_JOGO = d.FK_JOGO_NUM_JOGO
+            LEFT JOIN selecao s ON d.FK_SELECAO_ID = s.SELECAO_ID
+            GROUP BY j.NUM_JOGO, j.DATA, j.FASE, j.RESULTADO
+            ORDER BY j.NUM_JOGO ASC
+        """)
+        jogos = cursor.fetchall()
+
+        jogo_atual = None
+        selecoes_jogo = []
+        convocados = []
+        nao_convocados = []
+
+        if num_jogo != "":
+            # Dados do jogo escolhido + flag TEM_RESULTADO no SQL (mesma condição do trigger T1)
+            cursor.execute("""
+                SELECT
+                    j.NUM_JOGO,
+                    j.DATA,
+                    j.FASE,
+                    j.RESULTADO,
+                    CASE
+                        WHEN j.RESULTADO IS NOT NULL AND TRIM(j.RESULTADO) <> '' THEN 1
+                        ELSE 0
+                    END AS TEM_RESULTADO,
+                    GROUP_CONCAT(s.NOME ORDER BY s.SELECAO_ID SEPARATOR ' vs ') AS SELECOES
+                FROM jogo j
+                LEFT JOIN jogo_selecao_disputa d ON j.NUM_JOGO = d.FK_JOGO_NUM_JOGO
+                LEFT JOIN selecao s ON d.FK_SELECAO_ID = s.SELECAO_ID
+                WHERE j.NUM_JOGO = %s
+                GROUP BY j.NUM_JOGO, j.DATA, j.FASE, j.RESULTADO
+            """, (num_jogo,))
+            jogo_atual = cursor.fetchone()
+
+        if jogo_atual:
+            # Devolve apenas as 2 seleções que disputam este jogo para o 2º dropdown
+            cursor.execute("""
+                SELECT s.SELECAO_ID, s.NOME
+                FROM jogo_selecao_disputa d
+                INNER JOIN selecao s ON d.FK_SELECAO_ID = s.SELECAO_ID
+                WHERE d.FK_JOGO_NUM_JOGO = %s
+                ORDER BY s.SELECAO_ID ASC
+            """, (num_jogo,))
+            selecoes_jogo = cursor.fetchall()
+
+            # Limpa o filtro se a seleção presente no URL não jogar neste jogo
+            ids_validos = [str(s["SELECAO_ID"]) for s in selecoes_jogo]
+            if selecao_id not in ids_validos:
+                selecao_id = ""
+
+            # Jogadores já convocados para este jogo (sem filtrar ESTADO para gestão técnica)
+            sql_convocados = """
+                SELECT
+                    jg.NUM_SERIE,
+                    s.NOME AS SELECAO,
+                    jg.NUM_CAMISOLA,
+                    el.NOME AS JOGADOR,
+                    jg.POSICAO,
+                    jg.CLUBE,
+                    jg.ESTADO
+                FROM jogo_jogador_convocado jjc
+                INNER JOIN jogador jg ON jjc.FK_JOGADOR_NUM_SERIE = jg.NUM_SERIE
+                INNER JOIN elemento el ON jg.NUM_SERIE = el.NUM_SERIE
+                INNER JOIN selecao s ON jg.FK_SELECAO_ID = s.SELECAO_ID
+                WHERE jjc.FK_JOGO_NUM_JOGO = %s
+            """
+            params_convocados = [num_jogo]
+
+            if selecao_id != "":
+                sql_convocados += " AND jg.FK_SELECAO_ID = %s"
+                params_convocados.append(selecao_id)
+
+            sql_convocados += " ORDER BY s.NOME ASC, jg.NUM_CAMISOLA ASC"
+            cursor.execute(sql_convocados, params_convocados)
+            convocados = cursor.fetchall()
+
+            # Jogadores das 2 seleções do jogo ainda ausentes em jogo_jogador_convocado
+            sql_nao_convocados = """
+                SELECT
+                    jg.NUM_SERIE,
+                    s.NOME AS SELECAO,
+                    jg.NUM_CAMISOLA,
+                    el.NOME AS JOGADOR,
+                    jg.POSICAO,
+                    jg.CLUBE,
+                    jg.ESTADO
+                FROM jogador jg
+                INNER JOIN elemento el ON jg.NUM_SERIE = el.NUM_SERIE
+                INNER JOIN jogo_selecao_disputa d ON jg.FK_SELECAO_ID = d.FK_SELECAO_ID
+                INNER JOIN selecao s ON jg.FK_SELECAO_ID = s.SELECAO_ID
+                WHERE d.FK_JOGO_NUM_JOGO = %s
+                  AND jg.NUM_SERIE NOT IN (
+                      SELECT FK_JOGADOR_NUM_SERIE
+                      FROM jogo_jogador_convocado
+                      WHERE FK_JOGO_NUM_JOGO = %s
+                  )
+                
+            """
+            # num_jogo é passado duas vezes porque há dois placeholders '%s' na query
+            params_nao_convocados = [num_jogo, num_jogo]
+
+            if selecao_id != "":
+                sql_nao_convocados += " AND jg.FK_SELECAO_ID = %s"
+                params_nao_convocados.append(selecao_id)
+
+            sql_nao_convocados += " ORDER BY s.NOME ASC, jg.NUM_CAMISOLA ASC"
+            cursor.execute(sql_nao_convocados, params_nao_convocados)
+            nao_convocados = cursor.fetchall()
+        else:
+            # Limpa os filtros se nenhum jogo foi escolhido ou se num_jogo não existir na BD
+            num_jogo = ""
+            selecao_id = ""
+    finally:
+        # Fecha sempre cursor e ligação, mesmo que ocorra erro a meio
+        cursor.close()
+        conn.close()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="tecnico_convocatorias.html",
+        context={
+            "lista_jogos": jogos,
+            "lista_selecoes_jogo": selecoes_jogo,
+            "jogo_atual": jogo_atual,
+            "convocados": convocados,
+            "nao_convocados": nao_convocados,
+            "valor_jogo": num_jogo,
+            "valor_selecao": selecao_id,
+            "sucesso": sucesso,
+            "erro": erro
+        }
+    )
+
+
+@app.post("/tecnico/convocatorias/convocar")
+def convocar_jogador(
+    num_jogo: int = Form(...),
+    num_serie: int = Form(...),
+    selecao_id: str = Form("")
+):
+    # Mantém o jogo e a seleção no URL após o redirecionamento
+    url = f"/tecnico/convocatorias?num_jogo={num_jogo}"
+    if selecao_id != "":
+        url += f"&selecao_id={selecao_id}"
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        # O trigger T1 (BEFORE INSERT) valida resultado vazio e pertença às 2 seleções;
+        # a chave primária composta impede duplicados na convocatória
+        cursor.execute(
+            "INSERT INTO jogo_jogador_convocado (FK_JOGO_NUM_JOGO, FK_JOGADOR_NUM_SERIE) VALUES (%s, %s)",
+            (num_jogo, num_serie)
+        )
+        conn.commit()
+        # HTTP 303 força um novo GET (evita repetir o INSERT ao fazer F5) e quote() codifica a mensagem no URL
+        return RedirectResponse(url=f"{url}&sucesso={quote('Jogador convocado')}", status_code=303)
+    except mysql.connector.Error as err:
+        # Desfaz a transação e reencaminha diretamente a mensagem do trigger T1 ou do MySQL
+        conn.rollback()
+        return RedirectResponse(url=f"{url}&erro={quote(err.msg)}", status_code=303)
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.post("/tecnico/convocatorias/retirar")
+def retirar_jogador(
+    num_jogo: int = Form(...),
+    num_serie: int = Form(...),
+    selecao_id: str = Form("")
+):
+    url = f"/tecnico/convocatorias?num_jogo={num_jogo}"
+    if selecao_id != "":
+        url += f"&selecao_id={selecao_id}"
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        # O T1 só atua em INSERT, por isso o WHERE bloqueia remoção em jogos com resultado;
+        # "DELETE jjc" apaga apenas na tabela jogo_jogador_convocado (nunca na tabela jogo)
+        cursor.execute(
+            """
+            DELETE jjc
+            FROM jogo_jogador_convocado jjc
+            INNER JOIN jogo j ON jjc.FK_JOGO_NUM_JOGO = j.NUM_JOGO
+            WHERE jjc.FK_JOGO_NUM_JOGO = %s
+              AND jjc.FK_JOGADOR_NUM_SERIE = %s
+              AND (j.RESULTADO IS NULL OR TRIM(j.RESULTADO) = '')
+            """,
+            (num_jogo, num_serie)
+        )
+
+        # 0 linhas afetadas significa jogo já com resultado ou jogador ausente da convocatória
+        if cursor.rowcount == 0:
+            conn.rollback()
+            return RedirectResponse(url=f"{url}&erro={quote('Erro ao retirar jogador')}", status_code=303)
+
+        conn.commit()
+        return RedirectResponse(url=f"{url}&sucesso={quote('Jogador retirado')}", status_code=303)
+    except mysql.connector.Error as err:
+        conn.rollback()
+        return RedirectResponse(url=f"{url}&erro={quote(err.msg)}", status_code=303)
+    finally:
+        cursor.close()
+        conn.close()

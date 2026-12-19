@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="bg-white p-4 rounded shadow-sm">
+
+    {# Botões de navegação da Equipa Técnica (3.1 e 3.2) #}
+    <div class="btn-group mb-4" role="group">
+        <a href="/tecnico/convocatorias" class="btn btn-primary">Convocatórias</a>
+        <a href="/tecnico/estados" class="btn btn-outline-primary">Estado dos Jogadores</a>
+    </div>
+
+    <h2 class="h4 mb-4">Gestão da Convocatória</h2>
+
+    {% if sucesso %}
+        <div class="alert alert-success">{{ sucesso }}</div>
+    {% endif %}
+
+    {% if erro %}
+        <div class="alert alert-danger">{{ erro }}</div>
+    {% endif %}
+
+    {# Formulário de seleção de jogo e filtro por seleção #}
+    <form method="get" action="/tecnico/convocatorias" class="d-flex flex-wrap gap-2 mb-4">
+        <select name="num_jogo" class="form-select w-auto" onchange="this.form.submit()">
+            <option value="">Escolha um jogo...</option>
+            {% for j in lista_jogos %}
+                <option value="{{ j.NUM_JOGO }}" {% if valor_jogo == j.NUM_JOGO|string %}selected{% endif %}>
+                    Jogo #{{ j.NUM_JOGO }} — {{ j.SELECOES or 'Por definir' }} ({{ j.DATA }})
+                    {% if j.RESULTADO %}[{{ j.RESULTADO }}]{% endif %}
+                </option>
+            {% endfor %}
+        </select>
+
+        {% if lista_selecoes_jogo %}
+            <select name="selecao_id" class="form-select w-auto" onchange="this.form.submit()">
+                <option value="">Ambas as seleções</option>
+                {% for s in lista_selecoes_jogo %}
+                    <option value="{{ s.SELECAO_ID }}" {% if valor_selecao == s.SELECAO_ID|string %}selected{% endif %}>
+                        {{ s.NOME }}
+                    </option>
+                {% endfor %}
+            </select>
+        {% endif %}
+
+        <button type="submit" class="btn btn-primary">Filtrar</button>
+        <a href="/tecnico/convocatorias" class="btn btn-secondary">Limpar</a>
+    </form>
+
+    {% if jogo_atual %}
+        <div class="p-3 mb-4 bg-light rounded border d-flex justify-content-between align-items-center">
+            <div>
+                <strong>Jogo #{{ jogo_atual.NUM_JOGO }}:</strong> {{ jogo_atual.SELECOES or 'Por definir' }}
+                <span class="text-muted ms-2">({{ jogo_atual.FASE }} · {{ jogo_atual.DATA }})</span>
+            </div>
+            {% if jogo_atual.TEM_RESULTADO %}
+                <span class="badge bg-secondary">Resultado registado: {{ jogo_atual.RESULTADO }}</span>
+            {% else %}
+                <span class="badge bg-success">Por realizar</span>
+            {% endif %}
+        </div>
+
+        {% if jogo_atual.TEM_RESULTADO %}
+            <div class="alert alert-warning">
+                Este jogo já tem resultado registado — não é permitido convocar nem retirar jogadores.
+            </div>
+        {% endif %}
+
+        {# Tabela 1: Jogadores já convocados #}
+        <h3 class="h5 mb-2">Jogadores já convocados ({{ convocados|length }})</h3>
+        <table class="mb-4">
+            <thead>
+                <tr>
+                    <th>Seleção</th>
+                    <th>Nº</th>
+                    <th>Jogador</th>
+                    <th>Posição</th>
+                    <th>Clube</th>
+                    <th>Estado</th>
+                    <th>Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for jog in convocados %}
+                    <tr>
+                        <td class="fw-bold">{{ jog.SELECAO }}</td>
+                        <td>{{ jog.NUM_CAMISOLA }}</td>
+                        <td>{{ jog.JOGADOR }}</td>
+                        <td>{{ jog.POSICAO }}</td>
+                        <td>{{ jog.CLUBE }}</td>
+                        <td>
+                            {% if jog.ESTADO == 'Convocado' %}
+                                <span class="badge bg-success">{{ jog.ESTADO }}</span>
+                            {% elif jog.ESTADO == 'Lesionado' %}
+                                <span class="badge bg-warning text-dark">{{ jog.ESTADO }}</span>
+                            {% elif jog.ESTADO == 'Castigado' %}
+                                <span class="badge bg-danger">{{ jog.ESTADO }}</span>
+                            {% else %}
+                                <span class="badge bg-secondary">{{ jog.ESTADO }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form method="post" action="/tecnico/convocatorias/retirar" class="m-0">
+                                <input type="hidden" name="num_jogo" value="{{ jogo_atual.NUM_JOGO }}">
+                                <input type="hidden" name="num_serie" value="{{ jog.NUM_SERIE }}">
+                                <input type="hidden" name="selecao_id" value="{{ valor_selecao }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" {% if jogo_atual.TEM_RESULTADO %}disabled{% endif %}>
+                                    Retirar
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center">Nenhum jogador convocado para este filtro.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {# Tabela 2: Jogadores disponíveis para convocar #}
+        <h3 class="h5 mb-2">Jogadores disponíveis para convocar ({{ nao_convocados|length }})</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Seleção</th>
+                    <th>Nº</th>
+                    <th>Jogador</th>
+                    <th>Posição</th>
+                    <th>Clube</th>
+                    <th>Estado</th>
+                    <th>Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for jog in nao_convocados %}
+                    <tr>
+                        <td class="fw-bold">{{ jog.SELECAO }}</td>
+                        <td>{{ jog.NUM_CAMISOLA }}</td>
+                        <td>{{ jog.JOGADOR }}</td>
+                        <td>{{ jog.POSICAO }}</td>
+                        <td>{{ jog.CLUBE }}</td>
+                        <td>
+                            {% if jog.ESTADO == 'Convocado' %}
+                                <span class="badge bg-success">{{ jog.ESTADO }}</span>
+                            {% elif jog.ESTADO == 'Lesionado' %}
+                                <span class="badge bg-warning text-dark">{{ jog.ESTADO }}</span>
+                            {% elif jog.ESTADO == 'Castigado' %}
+                                <span class="badge bg-danger">{{ jog.ESTADO }}</span>
+                            {% else %}
+                                <span class="badge bg-secondary">{{ jog.ESTADO }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form method="post" action="/tecnico/convocatorias/convocar" class="m-0">
+                                <input type="hidden" name="num_jogo" value="{{ jogo_atual.NUM_JOGO }}">
+                                <input type="hidden" name="num_serie" value="{{ jog.NUM_SERIE }}">
+                                <input type="hidden" name="selecao_id" value="{{ valor_selecao }}">
+                                <button type="submit" class="btn btn-sm btn-success" {% if jogo_atual.TEM_RESULTADO %}disabled{% endif %}>
+                                    Convocar
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center">Todos os jogadores elegíveis já estão convocados.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="alert alert-info mb-0">
+            Seleciona um jogo acima para consultar e gerir a convocatória.
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
